@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OpenClaw 热度曲线</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+      background: #0d1117;
+      color: #c9d1d9;
+    }
+    .header {
+      text-align: center;
+      padding: 28px 20px 4px;
+    }
+    .header h1 {
+      font-size: 24px;
+      font-weight: 700;
+      color: #f0f6fc;
+    }
+    .header h1 span { color: #58a6ff; }
+    .header .subtitle {
+      font-size: 13px;
+      color: #8b949e;
+      margin-top: 6px;
+    }
+    .stats-row {
+      display: flex;
+      justify-content: center;
+      gap: 32px;
+      padding: 14px 20px 6px;
+      flex-wrap: wrap;
+    }
+    .stat-card { text-align: center; }
+    .stat-card .num {
+      font-size: 22px;
+      font-weight: 700;
+      color: #f0f6fc;
+    }
+    .stat-card .label {
+      font-size: 11px;
+      color: #8b949e;
+      margin-top: 2px;
+    }
+    #chart-stars {
+      width: 100%;
+      height: calc((100vh - 280px) * 0.5);
+      min-height: 200px;
+    }
+    #chart-npm {
+      width: 100%;
+      height: calc((100vh - 280px) * 0.5);
+      min-height: 200px;
+    }
+    .events-bar {
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      padding: 4px 20px 2px;
+      flex-wrap: wrap;
+    }
+    .ev-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      color: #8b949e;
+    }
+    .ev-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .contrib-section {
+      padding: 8px 48px 16px;
+    }
+    .contrib-section h3 {
+      font-size: 13px;
+      color: #8b949e;
+      margin-bottom: 6px;
+    }
+    .contrib-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 10px;
+      border-radius: 12px;
+      font-size: 12px;
+      background: #161b22;
+      border: 1px solid #30363d;
+      color: #c9d1d9;
+    }
+    .chip .n { color: #8b949e; font-size: 11px; }
+    .footer {
+      text-align: center;
+      padding: 6px;
+      font-size: 11px;
+      color: #484f58;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1><span>OpenClaw</span> 热度曲线</h1>
+    <div class="subtitle">竖线 = 关键事件，鼠标悬浮看详情</div>
+  </div>
+
+  <div class="stats-row" id="stats"></div>
+  <div class="events-bar" id="events-legend"></div>
+  <div id="chart-stars"></div>
+  <div id="chart-npm"></div>
+  <div class="contrib-section" id="contrib"></div>
+  <div class="footer">GitHub API 采样 + NPM Registry 真实数据 + CHANGELOG.md &nbsp;|&nbsp; <!--BUILD_DATE--></div>
+
+  <script>
+    // === DATA (injected by build.js) ===
+    const STARS_DATA = /*__STARS_DATA__*/[];
+    const NPM_DATA = /*__NPM_DATA__*/[];
+    const EVENTS_DATA = /*__EVENTS_DATA__*/[];
+    const CONTRIBUTORS_DATA = /*__CONTRIBUTORS_DATA__*/[];
+
+    // === Stats ===
+    const totalDownloads = NPM_DATA.reduce((s, d) => s + d.downloads, 0);
+    const peakDay = NPM_DATA.reduce((a, b) => a.downloads > b.downloads ? a : b, { downloads: 0 });
+    const latestStars = STARS_DATA.length ? STARS_DATA[STARS_DATA.length - 1].stars : 0;
+    document.getElementById('stats').innerHTML = [
+      { num: (latestStars / 1e3).toFixed(1) + 'K', label: 'GitHub Stars' },
+      { num: (totalDownloads / 1e6).toFixed(1) + 'M', label: 'NPM 总下载' },
+      { num: (peakDay.downloads / 1e3).toFixed(0) + 'K/天', label: '峰值 (' + peakDay.date + ')' },
+    ].map(s => '<div class="stat-card"><div class="num">' + s.num + '</div><div class="label">' + s.label + '</div></div>').join('');
+
+    // === Colors ===
+    const C = {
+      stars: '#58a6ff',
+      npm: '#3fb950',
+      release: '#3fb950',
+      breaking: '#f85149',
+      media: '#bc8cff',
+      rebrand: '#d29922',
+    };
+    const TYPE_LABEL = { release: 'Release', breaking: 'Breaking', media: '媒体报道', rebrand: '品牌重塑' };
+
+    // === Events legend bar ===
+    document.getElementById('events-legend').innerHTML = EVENTS_DATA.map(e =>
+      '<div class="ev-chip"><span class="ev-dot" style="background:' + C[e.type] + '"></span>' + e.date.slice(5) + ' ' + e.title + '</div>'
+    ).join('');
+
+    // === Shared: event markLines (no labels, just colored vertical lines) ===
+    function makeMarkLines() {
+      return EVENTS_DATA.map(e => ({
+        xAxis: e.date,
+        label: { show: false },
+        lineStyle: {
+          color: C[e.type] || '#8b949e',
+          type: e.type === 'rebrand' ? 'solid' : 'dashed',
+          width: e.type === 'rebrand' || e.type === 'breaking' ? 2 : 1,
+          opacity: 0.7,
+        },
+      }));
+    }
+
+    // === Shared: tooltip event append ===
+    function appendEvents(html, date) {
+      EVENTS_DATA.filter(e => e.date === date).forEach(e => {
+        const c = C[e.type] || '#8b949e';
+        html += '<br/><span style="color:' + c + ';font-weight:600">[' + (TYPE_LABEL[e.type]||e.type) + ']</span> ' + e.title;
+        if (e.description) html += '<br/><span style="color:#8b949e;font-size:12px">' + e.description + '</span>';
+      });
+      return html;
+    }
+
+    // === Chart 1: Stars ===
+    const chartStars = echarts.init(document.getElementById('chart-stars'));
+    chartStars.setOption({
+      backgroundColor: '#0d1117',
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: 'rgba(22,27,34,0.95)',
+        borderColor: '#30363d',
+        textStyle: { color: '#c9d1d9', fontSize: 13 },
+        formatter: function(params) {
+          if (!params || !params.length) return '';
+          const date = params[0].axisValue;
+          let html = '<b style="color:#f0f6fc">' + date + '</b>';
+          html += '<br/><span style="color:' + C.stars + '">Stars: ' + params[0].value[1].toLocaleString() + '</span>';
+          return appendEvents(html, date);
+        }
+      },
+      grid: { left: 60, right: 24, top: 30, bottom: 24 },
+      xAxis: {
+        type: 'time',
+        axisLine: { lineStyle: { color: '#30363d' } },
+        axisLabel: { color: '#8b949e', formatter: '{MM}-{dd}' },
+        splitLine: { show: false },
+      },
+      yAxis: {
+        type: 'value',
+        name: 'GitHub Stars',
+        nameTextStyle: { color: C.stars, fontSize: 12 },
+        axisLine: { show: false },
+        axisLabel: {
+          color: '#8b949e',
+          formatter: function(v) { return v >= 1000 ? (v/1000).toFixed(0) + 'K' : v; }
+        },
+        splitLine: { lineStyle: { color: '#21262d', type: 'dashed' } },
+      },
+      series: [{
+        type: 'line',
+        data: STARS_DATA.map(d => [d.date, d.stars]),
+        smooth: true,
+        symbol: 'none',
+        lineStyle: { color: C.stars, width: 2.5 },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(88,166,255,0.25)' },
+            { offset: 1, color: 'rgba(88,166,255,0.02)' },
+          ])
+        },
+        markLine: { symbol: ['none','none'], data: makeMarkLines(), animation: false },
+      }],
+    });
+
+    // === Chart 2: NPM ===
+    const chartNpm = echarts.init(document.getElementById('chart-npm'));
+    chartNpm.setOption({
+      backgroundColor: '#0d1117',
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: 'rgba(22,27,34,0.95)',
+        borderColor: '#30363d',
+        textStyle: { color: '#c9d1d9', fontSize: 13 },
+        formatter: function(params) {
+          if (!params || !params.length) return '';
+          const date = params[0].axisValue;
+          let html = '<b style="color:#f0f6fc">' + date + '</b>';
+          html += '<br/><span style="color:' + C.npm + '">下载: ' + params[0].value[1].toLocaleString() + '/天</span>';
+          return appendEvents(html, date);
+        }
+      },
+      grid: { left: 60, right: 24, top: 30, bottom: 50 },
+      xAxis: {
+        type: 'time',
+        axisLine: { lineStyle: { color: '#30363d' } },
+        axisLabel: { color: '#8b949e', formatter: '{MM}-{dd}' },
+        splitLine: { show: false },
+      },
+      yAxis: {
+        type: 'value',
+        name: 'NPM 下载/天',
+        nameTextStyle: { color: C.npm, fontSize: 12 },
+        axisLine: { show: false },
+        axisLabel: {
+          color: '#8b949e',
+          formatter: function(v) { return v >= 1000 ? (v/1000).toFixed(0) + 'K' : v; }
+        },
+        splitLine: { lineStyle: { color: '#21262d', type: 'dashed' } },
+      },
+      dataZoom: [
+        {
+          type: 'slider',
+          bottom: 4,
+          height: 20,
+          backgroundColor: '#161b22',
+          borderColor: '#30363d',
+          fillerColor: 'rgba(63,185,80,0.12)',
+          handleStyle: { color: '#3fb950' },
+          textStyle: { color: '#8b949e' },
+        },
+        { type: 'inside' }
+      ],
+      series: [{
+        type: 'bar',
+        data: NPM_DATA.map(d => [d.date, d.downloads]),
+        barMaxWidth: 14,
+        itemStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(63,185,80,0.8)' },
+            { offset: 1, color: 'rgba(63,185,80,0.15)' },
+          ]),
+          borderRadius: [2, 2, 0, 0],
+        },
+        markLine: { symbol: ['none','none'], data: makeMarkLines(), animation: false },
+      }],
+    });
+
+    // === Sync zoom between two charts ===
+    chartNpm.on('dataZoom', function(e) {
+      const opt = chartNpm.getOption();
+      chartStars.dispatchAction({
+        type: 'dataZoom',
+        start: opt.dataZoom[0].start,
+        end: opt.dataZoom[0].end,
+      });
+    });
+
+    // === Resize ===
+    window.addEventListener('resize', () => { chartStars.resize(); chartNpm.resize(); });
+
+    // === Contributors ===
+    const contribEl = document.getElementById('contrib');
+    if (CONTRIBUTORS_DATA.length) {
+      contribEl.innerHTML = '<h3>Top 10 贡献者 (按参与版本数)</h3><div class="contrib-row">' +
+        CONTRIBUTORS_DATA.map(c =>
+          '<div class="chip">@' + c.username + ' <span class="n">' + c.count + '</span></div>'
+        ).join('') + '</div>';
+    }
+  </script>
+</body>
+</html>

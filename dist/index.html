@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OpenClaw 热度曲线</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+      background: #0d1117;
+      color: #c9d1d9;
+    }
+    .header {
+      text-align: center;
+      padding: 28px 20px 4px;
+    }
+    .header h1 {
+      font-size: 24px;
+      font-weight: 700;
+      color: #f0f6fc;
+    }
+    .header h1 span { color: #58a6ff; }
+    .header .subtitle {
+      font-size: 13px;
+      color: #8b949e;
+      margin-top: 6px;
+    }
+    .stats-row {
+      display: flex;
+      justify-content: center;
+      gap: 32px;
+      padding: 14px 20px 6px;
+      flex-wrap: wrap;
+    }
+    .stat-card { text-align: center; }
+    .stat-card .num {
+      font-size: 22px;
+      font-weight: 700;
+      color: #f0f6fc;
+    }
+    .stat-card .label {
+      font-size: 11px;
+      color: #8b949e;
+      margin-top: 2px;
+    }
+    #chart-stars {
+      width: 100%;
+      height: calc((100vh - 280px) * 0.5);
+      min-height: 200px;
+    }
+    #chart-npm {
+      width: 100%;
+      height: calc((100vh - 280px) * 0.5);
+      min-height: 200px;
+    }
+    .events-bar {
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      padding: 4px 20px 2px;
+      flex-wrap: wrap;
+    }
+    .ev-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      color: #8b949e;
+    }
+    .ev-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .contrib-section {
+      padding: 8px 48px 16px;
+    }
+    .contrib-section h3 {
+      font-size: 13px;
+      color: #8b949e;
+      margin-bottom: 6px;
+    }
+    .contrib-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 10px;
+      border-radius: 12px;
+      font-size: 12px;
+      background: #161b22;
+      border: 1px solid #30363d;
+      color: #c9d1d9;
+    }
+    .chip .n { color: #8b949e; font-size: 11px; }
+    .footer {
+      text-align: center;
+      padding: 6px;
+      font-size: 11px;
+      color: #484f58;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1><span>OpenClaw</span> 热度曲线</h1>
+    <div class="subtitle">竖线 = 关键事件，鼠标悬浮看详情</div>
+  </div>
+
+  <div class="stats-row" id="stats"></div>
+  <div class="events-bar" id="events-legend"></div>
+  <div id="chart-stars"></div>
+  <div id="chart-npm"></div>
+  <div class="contrib-section" id="contrib"></div>
+  <div class="footer">GitHub API 采样 + NPM Registry 真实数据 + CHANGELOG.md &nbsp;|&nbsp; 2026-02-09 09:05:05</div>
+
+  <script>
+    // === DATA (injected by build.js) ===
+    const STARS_DATA = [{"date":"2025-11-24","stars":100},{"date":"2025-11-25","stars":115},{"date":"2025-11-26","stars":145},{"date":"2025-11-27","stars":175},{"date":"2025-11-28","stars":202},{"date":"2025-11-29","stars":216},{"date":"2025-11-30","stars":229},{"date":"2025-12-01","stars":242},{"date":"2025-12-02","stars":256},{"date":"2025-12-03","stars":269},{"date":"2025-12-04","stars":282},{"date":"2025-12-05","stars":296},{"date":"2025-12-06","stars":309},{"date":"2025-12-07","stars":322},{"date":"2025-12-08","stars":336},{"date":"2025-12-09","stars":349},{"date":"2025-12-10","stars":362},{"date":"2025-12-11","stars":375},{"date":"2025-12-12","stars":389},{"date":"2025-12-13","stars":402},{"date":"2025-12-14","stars":415},{"date":"2025-12-15","stars":429},{"date":"2025-12-16","stars":442},{"date":"2025-12-17","stars":455},{"date":"2025-12-18","stars":469},{"date":"2025-12-19","stars":482},{"date":"2025-12-20","stars":495},{"date":"2025-12-21","stars":529},{"date":"2025-12-22","stars":574},{"date":"2025-12-23","stars":619},{"date":"2025-12-24","stars":665},{"date":"2025-12-25","stars":710},{"date":"2025-12-26","stars":755},{"date":"2025-12-27","stars":800},{"date":"2025-12-28","stars":845},{"date":"2025-12-29","stars":890},{"date":"2025-12-30","stars":935},{"date":"2025-12-31","stars":980},{"date":"2026-01-01","stars":1093},{"date":"2026-01-02","stars":1262},{"date":"2026-01-03","stars":1431},{"date":"2026-01-04","stars":1599},{"date":"2026-01-05","stars":1768},{"date":"2026-01-06","stars":1936},{"date":"2026-01-07","stars":2145},{"date":"2026-01-08","stars":2377},{"date":"2026-01-09","stars":2610},{"date":"2026-01-10","stars":2842},{"date":"2026-01-11","stars":3081},{"date":"2026-01-12","stars":3330},{"date":"2026-01-13","stars":3580},{"date":"2026-01-14","stars":3830},{"date":"2026-01-15","stars":4080},{"date":"2026-01-16","stars":4329},{"date":"2026-01-17","stars":4579},{"date":"2026-01-18","stars":4829},{"date":"2026-01-19","stars":5115},{"date":"2026-01-20","stars":5479},{"date":"2026-01-21","stars":5844},{"date":"2026-01-22","stars":6209},{"date":"2026-01-23","stars":6573},{"date":"2026-01-24","stars":6938},{"date":"2026-01-25","stars":9290},{"date":"2026-01-26","stars":19342},{"date":"2026-01-27","stars":43005},{"date":"2026-01-28","stars":53119},{"date":"2026-01-29","stars":63233},{"date":"2026-01-30","stars":73347},{"date":"2026-01-31","stars":83461},{"date":"2026-02-01","stars":93575},{"date":"2026-02-02","stars":103689},{"date":"2026-02-03","stars":113803},{"date":"2026-02-04","stars":123918},{"date":"2026-02-05","stars":134032},{"date":"2026-02-06","stars":144146},{"date":"2026-02-07","stars":154260},{"date":"2026-02-08","stars":164374},{"date":"2026-02-09","stars":174488}];
+    const NPM_DATA = [{"date":"2026-01-04","downloads":190},{"date":"2026-01-05","downloads":449},{"date":"2026-01-06","downloads":78},{"date":"2026-01-07","downloads":113},{"date":"2026-01-08","downloads":863},{"date":"2026-01-09","downloads":740},{"date":"2026-01-10","downloads":1942},{"date":"2026-01-11","downloads":1574},{"date":"2026-01-12","downloads":3104},{"date":"2026-01-13","downloads":2705},{"date":"2026-01-14","downloads":1947},{"date":"2026-01-15","downloads":2721},{"date":"2026-01-16","downloads":2684},{"date":"2026-01-17","downloads":3366},{"date":"2026-01-18","downloads":2780},{"date":"2026-01-19","downloads":2472},{"date":"2026-01-20","downloads":2239},{"date":"2026-01-21","downloads":5431},{"date":"2026-01-22","downloads":5869},{"date":"2026-01-23","downloads":6015},{"date":"2026-01-24","downloads":16242},{"date":"2026-01-25","downloads":70768},{"date":"2026-01-26","downloads":106024},{"date":"2026-01-27","downloads":154092},{"date":"2026-01-28","downloads":168445},{"date":"2026-01-29","downloads":167862},{"date":"2026-01-30","downloads":186585},{"date":"2026-01-31","downloads":191946},{"date":"2026-02-01","downloads":175547},{"date":"2026-02-02","downloads":185274},{"date":"2026-02-03","downloads":149327},{"date":"2026-02-04","downloads":160084},{"date":"2026-02-05","downloads":154289},{"date":"2026-02-06","downloads":122672},{"date":"2026-02-07","downloads":134345},{"date":"2026-02-08","downloads":117080},{"date":"2026-02-09","downloads":0}];
+    const EVENTS_DATA = [{"date":"2026-01-05","title":"首个追踪版本 v2026.1.5","description":"新增 image model、agent tools，项目开始被关注","type":"release"},{"date":"2026-01-08","title":"DM 默认锁定 + 安全大改","description":"入站 DM 默认锁定，修复了所有人都能私聊 bot 的安全隐患。Ars Technica 同期报道了相关风险，引发社区关注","type":"breaking"},{"date":"2026-01-12","title":"向量记忆搜索 + channels 重构","description":"chat providers 重命名为 channels，新增 vector memory search，Moonshot Kimi K2 支持","type":"release"},{"date":"2026-01-14","title":"Web 搜索 + 浏览器控制 + 安全审计","description":"web_search/web_fetch 工具、Chrome 扩展接管、安全审计扩展、channel 插件系统","type":"release"},{"date":"2026-01-20","title":"TUI 大改 + 混合记忆搜索","description":"TUI 语法高亮、会话选择器、BM25+向量混合搜索、Nostr/Matrix 频道","type":"release"},{"date":"2026-01-24","title":"LINE 频道 + TTS + 执行审批","description":"LINE 消息 API、Edge TTS 免密回退、chat 内 /approve 审批流。下载量开始爆发","type":"release"},{"date":"2026-01-29","title":"品牌重塑: clawdbot → openclaw","description":"NPM 包名和 CLI 从 clawdbot 改为 openclaw，扩展迁移到 @openclaw/* scope。网关认证模式 \"none\" 移除","type":"rebrand"}];
+    const CONTRIBUTORS_DATA = [{"username":"roshanasingh4","count":8,"firstDate":"2026-01-10","lastDate":"2026-01-23"},{"username":"sebslight","count":7,"firstDate":"2026-01-10","lastDate":"2026-01-24"},{"username":"tyler6204","count":6,"firstDate":"2026-01-14","lastDate":"2026-01-29"},{"username":"YuriNachos","count":5,"firstDate":"2026-01-09","lastDate":"2026-01-30"},{"username":"azade-c","count":5,"firstDate":"2026-01-09","lastDate":"2026-01-22"},{"username":"mcinteerj","count":5,"firstDate":"2026-01-05","lastDate":"2026-01-15"},{"username":"adam91holt","count":4,"firstDate":"2026-01-10","lastDate":"2026-01-29"},{"username":"robbyczgw-cla","count":4,"firstDate":"2026-01-21","lastDate":"2026-01-29"},{"username":"thewilloftheshadow","count":4,"firstDate":"2026-01-12","lastDate":"2026-01-29"},{"username":"steipete","count":4,"firstDate":"2026-01-11","lastDate":"2026-01-24"}];
+
+    // === Stats ===
+    const totalDownloads = NPM_DATA.reduce((s, d) => s + d.downloads, 0);
+    const peakDay = NPM_DATA.reduce((a, b) => a.downloads > b.downloads ? a : b, { downloads: 0 });
+    const latestStars = STARS_DATA.length ? STARS_DATA[STARS_DATA.length - 1].stars : 0;
+    document.getElementById('stats').innerHTML = [
+      { num: (latestStars / 1e3).toFixed(1) + 'K', label: 'GitHub Stars' },
+      { num: (totalDownloads / 1e6).toFixed(1) + 'M', label: 'NPM 总下载' },
+      { num: (peakDay.downloads / 1e3).toFixed(0) + 'K/天', label: '峰值 (' + peakDay.date + ')' },
+    ].map(s => '<div class="stat-card"><div class="num">' + s.num + '</div><div class="label">' + s.label + '</div></div>').join('');
+
+    // === Colors ===
+    const C = {
+      stars: '#58a6ff',
+      npm: '#3fb950',
+      release: '#3fb950',
+      breaking: '#f85149',
+      media: '#bc8cff',
+      rebrand: '#d29922',
+    };
+    const TYPE_LABEL = { release: 'Release', breaking: 'Breaking', media: '媒体报道', rebrand: '品牌重塑' };
+
+    // === Events legend bar ===
+    document.getElementById('events-legend').innerHTML = EVENTS_DATA.map(e =>
+      '<div class="ev-chip"><span class="ev-dot" style="background:' + C[e.type] + '"></span>' + e.date.slice(5) + ' ' + e.title + '</div>'
+    ).join('');
+
+    // === Shared: event markLines (no labels, just colored vertical lines) ===
+    function makeMarkLines() {
+      return EVENTS_DATA.map(e => ({
+        xAxis: e.date,
+        label: { show: false },
+        lineStyle: {
+          color: C[e.type] || '#8b949e',
+          type: e.type === 'rebrand' ? 'solid' : 'dashed',
+          width: e.type === 'rebrand' || e.type === 'breaking' ? 2 : 1,
+          opacity: 0.7,
+        },
+      }));
+    }
+
+    // === Shared: tooltip event append ===
+    function appendEvents(html, date) {
+      EVENTS_DATA.filter(e => e.date === date).forEach(e => {
+        const c = C[e.type] || '#8b949e';
+        html += '<br/><span style="color:' + c + ';font-weight:600">[' + (TYPE_LABEL[e.type]||e.type) + ']</span> ' + e.title;
+        if (e.description) html += '<br/><span style="color:#8b949e;font-size:12px">' + e.description + '</span>';
+      });
+      return html;
+    }
+
+    // === Chart 1: Stars ===
+    const chartStars = echarts.init(document.getElementById('chart-stars'));
+    chartStars.setOption({
+      backgroundColor: '#0d1117',
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: 'rgba(22,27,34,0.95)',
+        borderColor: '#30363d',
+        textStyle: { color: '#c9d1d9', fontSize: 13 },
+        formatter: function(params) {
+          if (!params || !params.length) return '';
+          const date = params[0].axisValue;
+          let html = '<b style="color:#f0f6fc">' + date + '</b>';
+          html += '<br/><span style="color:' + C.stars + '">Stars: ' + params[0].value[1].toLocaleString() + '</span>';
+          return appendEvents(html, date);
+        }
+      },
+      grid: { left: 60, right: 24, top: 30, bottom: 24 },
+      xAxis: {
+        type: 'time',
+        axisLine: { lineStyle: { color: '#30363d' } },
+        axisLabel: { color: '#8b949e', formatter: '{MM}-{dd}' },
+        splitLine: { show: false },
+      },
+      yAxis: {
+        type: 'value',
+        name: 'GitHub Stars',
+        nameTextStyle: { color: C.stars, fontSize: 12 },
+        axisLine: { show: false },
+        axisLabel: {
+          color: '#8b949e',
+          formatter: function(v) { return v >= 1000 ? (v/1000).toFixed(0) + 'K' : v; }
+        },
+        splitLine: { lineStyle: { color: '#21262d', type: 'dashed' } },
+      },
+      series: [{
+        type: 'line',
+        data: STARS_DATA.map(d => [d.date, d.stars]),
+        smooth: true,
+        symbol: 'none',
+        lineStyle: { color: C.stars, width: 2.5 },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(88,166,255,0.25)' },
+            { offset: 1, color: 'rgba(88,166,255,0.02)' },
+          ])
+        },
+        markLine: { symbol: ['none','none'], data: makeMarkLines(), animation: false },
+      }],
+    });
+
+    // === Chart 2: NPM ===
+    const chartNpm = echarts.init(document.getElementById('chart-npm'));
+    chartNpm.setOption({
+      backgroundColor: '#0d1117',
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: 'rgba(22,27,34,0.95)',
+        borderColor: '#30363d',
+        textStyle: { color: '#c9d1d9', fontSize: 13 },
+        formatter: function(params) {
+          if (!params || !params.length) return '';
+          const date = params[0].axisValue;
+          let html = '<b style="color:#f0f6fc">' + date + '</b>';
+          html += '<br/><span style="color:' + C.npm + '">下载: ' + params[0].value[1].toLocaleString() + '/天</span>';
+          return appendEvents(html, date);
+        }
+      },
+      grid: { left: 60, right: 24, top: 30, bottom: 50 },
+      xAxis: {
+        type: 'time',
+        axisLine: { lineStyle: { color: '#30363d' } },
+        axisLabel: { color: '#8b949e', formatter: '{MM}-{dd}' },
+        splitLine: { show: false },
+      },
+      yAxis: {
+        type: 'value',
+        name: 'NPM 下载/天',
+        nameTextStyle: { color: C.npm, fontSize: 12 },
+        axisLine: { show: false },
+        axisLabel: {
+          color: '#8b949e',
+          formatter: function(v) { return v >= 1000 ? (v/1000).toFixed(0) + 'K' : v; }
+        },
+        splitLine: { lineStyle: { color: '#21262d', type: 'dashed' } },
+      },
+      dataZoom: [
+        {
+          type: 'slider',
+          bottom: 4,
+          height: 20,
+          backgroundColor: '#161b22',
+          borderColor: '#30363d',
+          fillerColor: 'rgba(63,185,80,0.12)',
+          handleStyle: { color: '#3fb950' },
+          textStyle: { color: '#8b949e' },
+        },
+        { type: 'inside' }
+      ],
+      series: [{
+        type: 'bar',
+        data: NPM_DATA.map(d => [d.date, d.downloads]),
+        barMaxWidth: 14,
+        itemStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(63,185,80,0.8)' },
+            { offset: 1, color: 'rgba(63,185,80,0.15)' },
+          ]),
+          borderRadius: [2, 2, 0, 0],
+        },
+        markLine: { symbol: ['none','none'], data: makeMarkLines(), animation: false },
+      }],
+    });
+
+    // === Sync zoom between two charts ===
+    chartNpm.on('dataZoom', function(e) {
+      const opt = chartNpm.getOption();
+      chartStars.dispatchAction({
+        type: 'dataZoom',
+        start: opt.dataZoom[0].start,
+        end: opt.dataZoom[0].end,
+      });
+    });
+
+    // === Resize ===
+    window.addEventListener('resize', () => { chartStars.resize(); chartNpm.resize(); });
+
+    // === Contributors ===
+    const contribEl = document.getElementById('contrib');
+    if (CONTRIBUTORS_DATA.length) {
+      contribEl.innerHTML = '<h3>Top 10 贡献者 (按参与版本数)</h3><div class="contrib-row">' +
+        CONTRIBUTORS_DATA.map(c =>
+          '<div class="chip">@' + c.username + ' <span class="n">' + c.count + '</span></div>'
+        ).join('') + '</div>';
+    }
+  </script>
+</body>
+</html>
